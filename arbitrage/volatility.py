@@ -136,7 +136,12 @@ class GARCHVolEstimator:
 
     Typical BTC GARCH(1,1) parameters (daily):
         ω ≈ 0.000005, α ≈ 0.08, β ≈ 0.91
+
+    Note: omega is specified in daily terms and auto-scaled to match
+    the actual observation frequency once enough data is collected.
     """
+
+    DAILY_SECONDS = 86400.0
 
     def __init__(
         self,
@@ -145,9 +150,11 @@ class GARCHVolEstimator:
         beta: float = 0.91,
         max_prices: int = 10000,
     ):
+        self._omega_daily = omega  # Store as daily reference
         self.omega = omega
         self.alpha = alpha
         self.beta = beta
+        self._omega_scaled = False
         self.prices: deque = deque(maxlen=max_prices)
         self.timestamps: deque = deque(maxlen=max_prices)
         self.returns: deque = deque(maxlen=max_prices)
@@ -174,6 +181,16 @@ class GARCHVolEstimator:
                 return None
             self.variance = np.var(list(self.returns))
             return None
+
+        # Auto-scale omega to observation frequency (once we have enough timestamps)
+        if not self._omega_scaled and len(self.timestamps) >= 10:
+            ts_list = list(self.timestamps)
+            intervals = [ts_list[i+1] - ts_list[i] for i in range(len(ts_list)-1) if ts_list[i+1] > ts_list[i]]
+            if intervals:
+                avg_dt = np.mean(intervals[-20:])
+                scale = avg_dt / self.DAILY_SECONDS
+                self.omega = self._omega_daily * scale
+                self._omega_scaled = True
 
         # GARCH(1,1) update
         self.variance = self.omega + self.alpha * ret**2 + self.beta * self.variance

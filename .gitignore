@@ -1,1 +1,4 @@
 .ENV
+__pycache__/
+*.pyc
+logs/
